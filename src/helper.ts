@@ -26,6 +26,7 @@ const createBaseEvent = (
     busystatus,
     categories,
     description,
+    summary,
     ...rest
   }: Omit<ICalEventData, 'start' | 'end' | 'attachments' | 'busystatus' | 'categories' | 'description'> & {
     start: Date;
@@ -60,11 +61,21 @@ const createBaseEvent = (
       end: dayjs(_end as Date).format('YYYY-MM-DD'),
     }
   }
+  const { start, end } = getTime();
+
+  const getSummarySuffix = () => {
+    if (!end) {
+      return start
+    }
+    return `${start}~${end}`
+  }
 
   return {
     ...rest,
-    ...getTime(),
     id,
+    summary: `${summary} (${getSummarySuffix()})`,
+    start,
+    end,
     transparency: ICalEventTransparency.TRANSPARENT,
     allDay: true,
     status: ICalEventStatus.CONFIRMED,
