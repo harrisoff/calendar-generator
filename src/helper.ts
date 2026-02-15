@@ -51,7 +51,7 @@ const createBaseEvent = (
   const getTime = (): Pick<ICalEventData, 'start' | 'end'> => {
     if (!_end || dayjs(_start).isSame(dayjs(_end))) {
       return {
-        start: _start,
+        start: dayjs(_start as Date).format('YYYY-MM-DD'),
       }
     }
 
