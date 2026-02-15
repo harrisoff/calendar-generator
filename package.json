@@ -1,14 +1,33 @@
 {
-  "name": "calendar-generator",
+  "name": "@harrisoff/calendar-generator",
   "version": "1.0.0",
-  "main": "index.js",
+  "description": "Generate iCal calendars with lunar and solar events",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
   "scripts": {
+    "build": "tsc",
+    "prepublishOnly": "npm run build",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
-  "keywords": [],
-  "author": "",
+  "keywords": [
+    "calendar",
+    "ical",
+    "ics",
+    "lunar",
+    "generator"
+  ],
+  "author": "Harrisoff",
   "license": "ISC",
-  "description": "",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/harrisoff/calendar-generator.git"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "devDependencies": {
     "@types/node": "^25.2.3",
     "husky": "^9.1.7",
