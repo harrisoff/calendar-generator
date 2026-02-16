@@ -114,7 +114,6 @@ export const createEvents = (
 
     // create lunar events
     if (repeating === 'lunar' || repeating === 'solar-and-lunar') {
-      const title = (options?.getTitle?.(event) ?? _title) + '（农历）'
       events.push(
         ...generateLunarDatesFromStart(
           parseDateToLunar(start),
@@ -122,10 +121,11 @@ export const createEvents = (
           LUNAR_NEXT_YEARS
         ).map((dateStr, index) =>
           createBaseEvent({
-            id: createUid(dateStr, title, index),
+            // Add suffix to the title of lunar events to avoid conflict in the uid
+            id: createUid(dateStr, `${_title}-lunar`, index),
             sequence: version,
             start: dayjs(dateStr).toDate(),
-            summary: title,
+            summary: (options?.getTitle?.(event) ?? _title),
             url,
             priority,
           })
