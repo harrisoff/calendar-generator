@@ -76,7 +76,7 @@ const createBaseEvent = (
 export const createEvents = (
   json: RawCalendarSpec,
   options?: {
-    getTitle?: (event: RawCalendarSpec['events'][number]) => string;
+    getTitle?: (event: RawCalendarSpec['events'][number], isLunar: boolean) => string;
   }
 ): ICalEventData[] =>
   json.events.reduce<ICalEventData[]>((events, event) => {
@@ -104,7 +104,7 @@ export const createEvents = (
           sequence: version,
           start: dayjs(start).toDate(),
           end: end ? dayjs(end).toDate() : undefined,
-          summary: options?.getTitle?.(event) ?? _title,
+          summary: options?.getTitle?.(event, false) ?? _title,
           repeating: { freq: ICalEventRepeatingFreq.YEARLY },
           url,
           priority,
@@ -125,7 +125,7 @@ export const createEvents = (
             id: createUid(dateStr, `${_title}-lunar`, index),
             sequence: version,
             start: dayjs(dateStr).toDate(),
-            summary: (options?.getTitle?.(event) ?? _title),
+            summary: (options?.getTitle?.(event, true) ?? _title),
             url,
             priority,
           })
