@@ -95,7 +95,7 @@ const createLunarEvents = (
     priority: number | undefined;
   },
 ): ICalEventData[] => {
-  const { title, start, url, version, priority } = event;
+  const { title: _title, start, url, version, priority } = event;
   const lunarDate = parseDateToLunar(start);
   const gregorianDates = generateLunarDatesFromStart(
     lunarDate,
@@ -103,12 +103,14 @@ const createLunarEvents = (
     LUNAR_NEXT_YEARS
   );
 
+  const title = _title + '（农历）';
+
   return gregorianDates.map((dateStr, index) =>
     createBaseEvent({
       id: createUid(dateStr, title, index),
       sequence: version,
       start: dayjs(dateStr).toDate(),
-      summary: `${title}（农历）`,
+      summary: title,
       url,
       priority,
     })
