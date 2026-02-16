@@ -61,64 +61,27 @@ const createBaseEvent = (
       end: dayjs(_end as Date).format('YYYY-MM-DD'),
     }
   }
-  const { start, end } = getTime();
-
-  const getSummarySuffix = () => {
-    if (!end) {
-      return start
-    }
-    return `${start}~${end}`
-  }
 
   return {
     ...rest,
     id,
-    summary: `${summary} (${getSummarySuffix()})`,
-    start,
-    end,
+    summary,
+    ...getTime(),
     transparency: ICalEventTransparency.TRANSPARENT,
     allDay: true,
     status: ICalEventStatus.CONFIRMED,
   }
 }
 
-/**
- * Process a lunar event: one start date only. Generates all occurrences from
- * start through today, plus the next N years.
- */
-const createLunarEvents = (
-  event: {
-    title: string;
-    start: string;
-    url?: string;
-    version: number;
-    priority: number | undefined;
-  },
-): ICalEventData[] => {
-  const { title: _title, start, url, version, priority } = event;
-  const lunarDate = parseDateToLunar(start);
-  const gregorianDates = generateLunarDatesFromStart(
-    lunarDate,
-    start,
-    LUNAR_NEXT_YEARS
-  );
+export const createEvents = (
+  json: RawCalendarSpec,
+  options?: {
+    getTitle?: (event: RawCalendarSpec['events'][number]) => string;
+  }
+): ICalEventData[] =>
+  json.events.reduce<ICalEventData[]>((events, event) => {
+    const { title: _title, start, end, url, priority: _priority, version, repeating = 'solar' } = event;
 
-  const title = _title + '（农历）';
-
-  return gregorianDates.map((dateStr, index) =>
-    createBaseEvent({
-      id: createUid(dateStr, title, index),
-      sequence: version,
-      start: dayjs(dateStr).toDate(),
-      summary: title,
-      url,
-      priority,
-    })
-  );
-};
-
-export const createEvents = (json: RawCalendarSpec): ICalEventData[] =>
-  json.events.reduce<ICalEventData[]>((events, { title, start, end, url, priority: _priority, version, repeating = 'solar' }) => {
     const getPriority = () => {
       switch (_priority) {
         case 'low':
@@ -133,14 +96,15 @@ export const createEvents = (json: RawCalendarSpec): ICalEventData[] =>
     };
     const priority = getPriority();
 
+    // create solar events
     if (repeating === 'solar' || repeating === 'solar-and-lunar') {
       events.push(
         createBaseEvent({
-          id: createUid(start, title, 0),
+          id: createUid(start, _title, 0),
           sequence: version,
           start: dayjs(start).toDate(),
           end: end ? dayjs(end).toDate() : undefined,
-          summary: title,
+          summary: options?.getTitle?.(event) ?? _title,
           repeating: { freq: ICalEventRepeatingFreq.YEARLY },
           url,
           priority,
@@ -148,10 +112,23 @@ export const createEvents = (json: RawCalendarSpec): ICalEventData[] =>
       )
     }
 
+    // create lunar events
     if (repeating === 'lunar' || repeating === 'solar-and-lunar') {
+      const title = (options?.getTitle?.(event) ?? _title) + '（农历）'
       events.push(
-        ...createLunarEvents(
-          { title, start, url, priority, version },
+        ...generateLunarDatesFromStart(
+          parseDateToLunar(start),
+          start,
+          LUNAR_NEXT_YEARS
+        ).map((dateStr, index) =>
+          createBaseEvent({
+            id: createUid(dateStr, title, index),
+            sequence: version,
+            start: dayjs(dateStr).toDate(),
+            summary: title,
+            url,
+            priority,
+          })
         )
       )
     }

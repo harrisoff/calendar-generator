@@ -3,7 +3,12 @@ import { TIMEZONE } from './config';
 import { createEvents } from './helper';
 import type { RawCalendarSpec } from './types';
 
-export const generate = (data: RawCalendarSpec) => {
+export const generate = (
+  data: RawCalendarSpec,
+  options?: {
+    getTitle?: (event: RawCalendarSpec['events'][number]) => string;
+  }
+) => {
   const calendar = ical({
     name: data.title,
     url: data.url,
@@ -12,7 +17,7 @@ export const generate = (data: RawCalendarSpec) => {
   calendar.method(ICalCalendarMethod.PUBLISH);
   calendar.timezone(TIMEZONE);
 
-  createEvents(data).forEach((event) => {
+  createEvents(data, options).forEach((event) => {
     calendar.createEvent(event);
   });
 
