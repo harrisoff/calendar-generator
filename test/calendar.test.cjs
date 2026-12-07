@@ -124,3 +124,42 @@ test('keeps event metadata and custom titles', () => {
     assert.match(block, /^URL;VALUE=URI:https:\/\/example\.com\/event$/m);
   }
 });
+
+test('terminates the calendar with a single CRLF', () => {
+  assert.ok(generate(calendar(event)).endsWith('\r\nEND:VCALENDAR\r\n'));
+});
+
+test('serializes calendar names as text and URLs as URIs', () => {
+  const title = '纪念日'.repeat(15) + ', birthdays; history\\notes\r\nMore';
+  const pathPrefix = 'https://[2001:db8::1]/' + 'a'.repeat(37);
+  const url = `${pathPrefix},b;c/约翰?event=%2C`;
+  const input = {
+    title,
+    url: 'https://example.com/feed name?a=x,y;b#%25',
+    events: [{ ...event, url }],
+  };
+
+  const ics = generate(input);
+  const lines = ics.replace(/\r\n[ \t]/g, '').split('\r\n');
+  const escapedTitle = '纪念日'.repeat(15) + '\\, birthdays\\; history\\\\notes\\nMore';
+  assert.ok(lines.includes(`NAME:${escapedTitle}`));
+  assert.ok(lines.includes(`X-WR-CALNAME:${escapedTitle}`));
+  assert.ok(lines.includes('URL:https://example.com/feed%20name?a=x,y;b#%25'));
+  assert.ok(lines.includes(`URL;VALUE=URI:${pathPrefix},b;c/%E7%BA%A6%E7%BF%B0?event=%2C`));
+  assert.ok(ics.split('\r\n').every((line) => Buffer.byteLength(line) <= 75));
+});
+
+test('accepts only non-negative 32-bit integers for event versions', () => {
+  for (const version of [undefined, -1, 1.5, 2_147_483_648, NaN, Infinity, '1']) {
+    const input = calendar({ ...event, version });
+    for (const check of [validate, generate]) {
+      assert.throws(() => check(input), /events\[0\].*version must be an integer between 0 and 2147483647/);
+    }
+  }
+
+  for (const version of [0, 2_147_483_647]) {
+    const input = calendar({ ...event, version });
+    assert.doesNotThrow(() => validate(input));
+    assert.ok(generate(input).includes(`\r\nSEQUENCE:${version}\r\n`));
+  }
+});

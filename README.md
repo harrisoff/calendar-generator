@@ -49,10 +49,10 @@ writeFileSync('birthdays.ics', ics, 'utf8');
 ## API 和输入字段
 
 - `generate(calendar, options?)` 校验输入并返回 iCalendar 文本。可选的 `getTitle(event, isLunar)` 回调用于自定义显示标题。
-- `validate(calendar)` 可单独校验事件 ID 和日期，发现错误时会抛出异常。
+- `validate(calendar)` 可单独校验事件 ID、日期和版本，发现错误时会抛出异常。
 - `RawCalendarSpec` 是输入的 TypeScript 类型。
 
-日历需要 `title` 和 `events`，可选填 `url`。每个事件需要 `id`、`title`、`start` 和数字类型的 `version`。修改事件时可递增 `version`，它会写入 iCalendar 的 `SEQUENCE` 字段。事件还可选填 `repeating`、`url`、`priority`（`low`、`normal`、`high`）和 `end`。
+日历需要 `title` 和 `events`，可选填 `url`。每个事件需要 `id`、`title`、`start` 和 `version`。`version` 必须是 0 到 2147483647 的整数，会写入 iCalendar 的 `SEQUENCE` 字段，修改事件时可递增。事件还可选填 `repeating`、`url`、`priority`（`low`、`normal`、`high`）和 `end`。
 
 为每个事件分配并保存一个全局唯一的 `id`，例如 UUID。修改标题或日期时沿用这个 `id`。公历系列共享一个 UID，农历事件按发生的农历年份分别生成 UID。同一份日历输入中的 `id` 重复时会报错。
 
