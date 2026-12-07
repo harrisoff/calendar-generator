@@ -1,137 +1,69 @@
-import crypto from 'node:crypto';
+import { createHash } from 'node:crypto';
 import dayjs from 'dayjs';
-import { ICalEventData, ICalEventRepeatingFreq, ICalEventStatus, ICalEventTransparency } from 'ical-generator';
-import { LUNAR_NEXT_YEARS } from './config';
-import { parseDateToLunar, generateLunarDatesFromStart } from './lunar';
+import utc from 'dayjs/plugin/utc';
+import {
+  ICalEventRepeatingFreq,
+  ICalEventStatus,
+  ICalEventTransparency,
+  type ICalEventData,
+} from 'ical-generator';
+import { getLastLunarYear, getLunarOccurrences } from './lunar';
 import type { RawCalendarSpec } from './types';
 
-/**
- * 
- * @param date Date of the event in YYYY-MM-DD format
- * @param title Title of the event
- * @param index Index of the event among the same title and date
- * @returns 
- */
-const createUid = (date: string, title: string, index: number) => {
-  const hash = crypto.createHash('md5').update(`${date}-${title}-${index}`).digest('hex');
-  return `${hash.slice(0, 8)}-${hash.slice(8, 12)}-${hash.slice(12, 16)}-${hash.slice(16, 20)}-${hash.slice(20, 32)}`;
-}
+dayjs.extend(utc);
 
-const createBaseEvent = (
-  {
-    id,
-    start: _start,
-    end: _end,
-    attachments,
-    busystatus,
-    categories,
-    description,
-    summary,
-    ...rest
-  }: Omit<ICalEventData, 'start' | 'end' | 'attachments' | 'busystatus' | 'categories' | 'description'> & {
-    start: Date;
-    end?: Date;
-    /**
-     * @deprecated use url instead
-     */
-    attachments?: ICalEventData['attachments'];
-    /**
-     * @deprecated use transparency instead
-     */
-    busystatus?: ICalEventData['busystatus'];
-    /**
-     * @deprecated APPs often ignore this
-     */
-    categories?: ICalEventData['categories'];
-    /**
-     * @deprecated use summary (title), we hardly need description (detail)
-     */
-    description?: ICalEventData['description'];
-  }
-): ICalEventData => {
-  const getTime = (): Pick<ICalEventData, 'start' | 'end'> => {
-    if (!_end || dayjs(_start).isSame(dayjs(_end))) {
-      return {
-        start: dayjs(_start as Date).format('YYYY-MM-DD'),
-      }
-    }
+type Event = RawCalendarSpec['events'][number];
 
-    return {
-      start: dayjs(_start as Date).format('YYYY-MM-DD'),
-      end: dayjs(_end as Date).format('YYYY-MM-DD'),
-    }
-  }
+const priorities = { low: 9, normal: 5, high: 1 };
 
-  return {
-    ...rest,
-    id,
-    summary,
-    ...getTime(),
-    transparency: ICalEventTransparency.TRANSPARENT,
-    allDay: true,
-    status: ICalEventStatus.CONFIRMED,
-  }
-}
+const createUid = (identity: [string, 'solar'] | [string, 'lunar', number]) =>
+  createHash('sha256').update(JSON.stringify(identity)).digest('hex');
+
+const toAllDayDate = (date: string) => dayjs.utc(new Date(date));
 
 export const createEvents = (
-  json: RawCalendarSpec,
+  calendar: RawCalendarSpec,
   options?: {
-    getTitle?: (event: RawCalendarSpec['events'][number], isLunar: boolean) => string;
+    getTitle?: (event: Event, isLunar: boolean) => string;
   }
-): ICalEventData[] =>
-  json.events.reduce<ICalEventData[]>((events, event) => {
-    const { title: _title, start, end, url, priority: _priority, version, repeating = 'solar' } = event;
+): ICalEventData[] => {
+  const events: ICalEventData[] = [];
+  let lastLunarYear: number | undefined;
 
-    const getPriority = () => {
-      switch (_priority) {
-        case 'low':
-          return 9;
-        case 'normal':
-          return 5;
-        case 'high':
-          return 1;
-        default:
-          return undefined;
-      }
+  for (const event of calendar.events) {
+    const { id, title, start, end, url, priority, version, repeating = 'solar' } = event;
+    const common = {
+      sequence: version,
+      url,
+      priority: priority === undefined ? undefined : priorities[priority],
+      allDay: true,
+      transparency: ICalEventTransparency.TRANSPARENT,
+      status: ICalEventStatus.CONFIRMED,
     };
-    const priority = getPriority();
 
-    // create solar events
     if (repeating === 'solar' || repeating === 'solar-and-lunar') {
-      events.push(
-        createBaseEvent({
-          id: createUid(start, _title, 0),
-          sequence: version,
-          start: dayjs(start).toDate(),
-          end: end ? dayjs(end).toDate() : undefined,
-          summary: options?.getTitle?.(event, false) ?? _title,
-          repeating: { freq: ICalEventRepeatingFreq.YEARLY },
-          url,
-          priority,
-        })
-      )
+      events.push({
+        ...common,
+        id: createUid([id, 'solar']),
+        start: toAllDayDate(start),
+        end: end && end !== start ? toAllDayDate(end) : undefined,
+        summary: options?.getTitle?.(event, false) ?? title,
+        repeating: { freq: ICalEventRepeatingFreq.YEARLY },
+      });
     }
 
-    // create lunar events
     if (repeating === 'lunar' || repeating === 'solar-and-lunar') {
-      events.push(
-        ...generateLunarDatesFromStart(
-          parseDateToLunar(start),
-          start,
-          LUNAR_NEXT_YEARS
-        ).map((dateStr, index) =>
-          createBaseEvent({
-            // Add suffix to the title of lunar events to avoid conflict in the uid
-            id: createUid(dateStr, `${_title}-lunar`, index),
-            sequence: version,
-            start: dayjs(dateStr).toDate(),
-            summary: (options?.getTitle?.(event, true) ?? _title),
-            url,
-            priority,
-          })
-        )
-      )
+      lastLunarYear ??= getLastLunarYear();
+      for (const { date, year } of getLunarOccurrences(start, lastLunarYear)) {
+        events.push({
+          ...common,
+          id: createUid([id, 'lunar', year]),
+          start: toAllDayDate(date),
+          summary: options?.getTitle?.(event, true) ?? title,
+        });
+      }
     }
+  }
 
-    return events;
-  }, []);
+  return events;
+};

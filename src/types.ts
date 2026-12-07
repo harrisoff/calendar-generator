@@ -2,6 +2,7 @@ export type RawCalendarSpec = {
   title: string;
   url?: string;
   events: {
+    id: string;
     title: string;
     url?: string;
     start: string;
